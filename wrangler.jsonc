@@ -1,0 +1,21 @@
+{
+  // Nombre del Worker (define la URL de deploy: truco.<tu-subdominio>.workers.dev)
+  "name": "truco",
+  // Archivo de entrada del Worker
+  "main": "src/worker.js",
+  // Versión del runtime de Cloudflare (se usa la fecha de hoy)
+  "compatibility_date": "2026-12-13",
+  // Archivos estáticos (la interfaz): gratis e ilimitados
+  "assets": {
+    "directory": "./public"
+  },
+  // Cómo el Worker encuentra al Durable Object: env.TABLE
+  "durable_objects": {
+    "bindings": [{ "name": "TABLE", "class_name": "Table" }]
+  },
+  // Declara la clase Table como Durable Object con almacenamiento SQLite
+  // (el plan gratis solo permite este tipo). Reemplaza al viejo "migrations".
+  "exports": {
+    "Table": { "type": "durable-object", "storage": "sqlite" }
+  }
+}
