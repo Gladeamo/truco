@@ -1,11 +1,115 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-AR">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Truco</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Truco online</title>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <p>Truco: el servidor está andando. La interfaz viene en el módulo 3.</p>
+<main id="app">
+
+  <!-- 1. Inicio -->
+  <section id="inicio" class="pantalla">
+    <div id="abanico" class="abanico" aria-hidden="true"></div>
+    <h1 class="logo">Truco</h1>
+    <p class="sub">Jugá con tu familia y tus amigos desde el celu o la compu.</p>
+
+    <label class="campo">Tu nombre
+      <input id="nombre" maxlength="20" autocomplete="nickname" placeholder="Jugador">
+    </label>
+
+    <div id="bloque-crear" class="bloque">
+      <h2>Crear mesa</h2>
+      <div class="fila">
+        <span>Se juega a</span>
+        <div class="seg">
+          <label><input type="radio" name="objetivo" value="15" checked><span>15</span></label>
+          <label><input type="radio" name="objetivo" value="30"><span>30</span></label>
+        </div>
+      </div>
+      <div class="fila">
+        <span>Jugadores</span>
+        <div class="seg">
+          <label><input type="radio" name="jugadores" value="2" checked><span>2</span></label>
+          <label title="Próximamente"><input type="radio" name="jugadores" value="4" disabled><span>4</span></label>
+          <label title="Próximamente"><input type="radio" name="jugadores" value="6" disabled><span>6</span></label>
+        </div>
+      </div>
+      <button id="btn-crear" class="btn primario">Crear mesa</button>
+    </div>
+
+    <div id="bloque-unirse" class="bloque">
+      <h2 id="tit-unirse">Unirse con código</h2>
+      <input id="codigo" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="Código de la mesa">
+      <button id="btn-unirse" class="btn primario">Unirse</button>
+      <button id="btn-nueva" class="btn link" hidden>Crear una mesa nueva</button>
+    </div>
+  </section>
+
+  <!-- 2. Asientos -->
+  <section id="asientos" class="pantalla" hidden>
+    <h2>Mesa <span id="as-codigo" class="codigo"></span></h2>
+    <p id="as-info" class="info"></p>
+    <div id="as-sillas" class="sillas"></div>
+    <div class="botones">
+      <button id="as-copiar" class="btn">Copiar link</button>
+      <button id="as-levantar" class="btn" hidden>Levantarme</button>
+      <button id="as-salir" class="btn no">Salir de la mesa</button>
+    </div>
+  </section>
+
+  <!-- 3. Mesa (vista en primera persona: el rival enfrente, mis cartas abajo) -->
+  <section id="mesa" class="pantalla" hidden>
+    <div class="pared">
+      <header class="barra">
+        <div class="puntaje">
+          <div class="eq yo"><span id="lbl-yo" class="eq-nom">Nosotros</span><div id="pts-yo" class="palitos"></div></div>
+          <span id="meta" class="meta"></span>
+          <div class="eq"><span id="lbl-ellos" class="eq-nom">Ellos</span><div id="pts-ellos" class="palitos"></div></div>
+        </div>
+        <details id="menu" class="menu">
+          <summary aria-label="Menú">⋯</summary>
+          <div class="menu-lista">
+            <button id="m-copiar" class="btn">Copiar link</button>
+            <button id="m-levantar" class="btn">Levantarme</button>
+            <button id="m-salir" class="btn no">Salir de la mesa</button>
+          </div>
+        </details>
+      </header>
+      <div id="pausa" class="pausa" hidden></div>
+      <div id="rivales" class="rivales"></div>
+    </div>
+    <div class="tapa">
+      <div id="centro" class="centro"></div>
+      <p id="estado" class="estado"></p>
+      <div id="acciones" class="acciones"></div>
+      <div id="yo" class="yo"></div>
+      <div id="revelado" class="revelado" hidden></div>
+      <div id="cartel" class="cartel" hidden></div>
+    </div>
+  </section>
+
+  <!-- 4. Fin de la partida -->
+  <section id="fin" class="pantalla" hidden>
+    <h2 id="fin-titulo" class="fin-titulo"></h2>
+    <div class="fin-pts">
+      <div class="eq yo"><span class="eq-nom">Nosotros</span><span id="fin-pts-yo" class="pts">0</span></div>
+      <div class="eq"><span class="eq-nom">Ellos</span><span id="fin-pts-ellos" class="pts">0</span></div>
+    </div>
+    <ul id="fin-lista" class="asientos"></ul>
+    <p id="fin-info" class="info"></p>
+    <div class="botones">
+      <button id="btn-revancha" class="btn primario">Revancha</button>
+      <button id="fin-salir" class="btn no">Salir de la mesa</button>
+    </div>
+  </section>
+
+</main>
+
+<div id="aviso" class="aviso" hidden></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script type="module" src="app.js"></script>
 </body>
 </html>
