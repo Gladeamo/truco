@@ -237,8 +237,9 @@ button.silla .silla-nom { color: var(--oro); font-weight: 700; }
 @keyframes sale { from { transform: translateY(40px) scale(.6) rotate(-8deg); opacity: 0; } }
 .rev-val { margin: 0; font: 700 3.2rem/1 var(--serif); }
 .cartel {
-  position: absolute; left: 50%; bottom: 16%; translate: -50% 0; z-index: 9; padding: 10px 24px; border-radius: 99px;
-  background: rgba(8, 24, 20, .94); border: 2px solid var(--oro); font: 700 1.5rem var(--serif); white-space: nowrap;
+  position: absolute; left: 50%; bottom: 12%; translate: -50% 0; z-index: 9; padding: 12px 20px; border-radius: 18px;
+  width: max-content; max-width: 88%; text-align: center; line-height: 1.25;
+  background: rgba(8, 24, 20, .94); border: 2px solid var(--oro); font: 700 1.2rem var(--serif);
   animation: pop .3s ease-out;
 }
 

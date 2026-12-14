@@ -156,15 +156,24 @@ const PIELES = [['#f1c9a0', '#dca67c'], ['#e0ac7e', '#c78d60'], ['#c68a5c', '#a9
 const PELOS = ['#3b2a1c', '#1d1a16', '#8a5a2b', '#b5651d'];
 const CAMISAS = ['#2f6f9f', '#b8473a', '#4f8a4f', '#8a5aa8', '#d1962b', '#3a7d7d'];
 
-export function muniecoSvg(n = 0) {
+export function muniecoSvg(n = 0, mujer = false) {
   const i = Math.abs(Number(n) | 0);
   const [piel, sombra] = PIELES[i % 3];
   const pelo = PELOS[(i * 2 + 1) % 4];
   const camisa = CAMISAS[i % 6];
   const linea = 'stroke="#1d1a16" stroke-opacity=".55" stroke-width="1.5" stroke-linejoin="round"';
-  const bigote = i % 2 === 1 ? `<path d="M49,50 Q60,45 71,50 Q60,53 49,50 Z" fill="${pelo}"/>` : '';
+  const bigote = !mujer && i % 2 === 1 ? `<path d="M49,50 Q60,45 71,50 Q60,53 49,50 Z" fill="${pelo}"/>` : '';
+  const peloAtras = mujer ? `<path d="M28,44 C22,2 98,2 92,44 C94,62 96,80 102,96 L18,96 C24,80 26,62 28,44 Z" fill="${pelo}"/>` : '';
+  const pestanas = mujer ? '<path d="M47,38.5 L45,36.5 M73,38.5 L75,36.5" stroke="#1d1a16" stroke-width="1.6" stroke-linecap="round"/>' : '';
+  const aros = mujer
+    ? `<circle cx="37.5" cy="50" r="2.2" fill="${ORO}" stroke="${ORO_OSC}" stroke-width=".8"/><circle cx="82.5" cy="50" r="2.2" fill="${ORO}" stroke="${ORO_OSC}" stroke-width=".8"/>`
+    : '';
+  const boca = mujer
+    ? '<path d="M51,55 Q60,63 69,55 Q60,58 51,55 Z" fill="#c24a5c" stroke="#8a2a38" stroke-width="1" stroke-linejoin="round"/>'
+    : '<path d="M51,55 Q60,61 69,54" fill="none" stroke="#7a3b2b" stroke-width="2.2" stroke-linecap="round"/>';
   return (
     '<svg viewBox="0 0 120 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    peloAtras +
     `<path d="M8,110 C8,80 30,70 60,70 C90,70 112,80 112,110 Z" fill="${camisa}" ${linea}/>` +
     `<rect x="52" y="56" width="16" height="20" rx="6" fill="${sombra}"/>` +
     `<path d="M50,71 L60,84 L70,71 Z" fill="${sombra}"/>` +
@@ -172,11 +181,13 @@ export function muniecoSvg(n = 0) {
     `<ellipse cx="82" cy="42" rx="3.6" ry="5.2" fill="${piel}" ${linea}/>` +
     `<ellipse cx="60" cy="40" rx="22" ry="26" fill="${piel}" ${linea}/>` +
     `<path d="M37,38 C34,12 54,6 64,8 C82,10 87,26 83,38 C80,28 72,23 60,23 C50,23 41,28 37,38 Z" fill="${pelo}"/>` +
+    aros +
     '<circle cx="50.5" cy="41" r="2.4" fill="#1d1a16"/><circle cx="69.5" cy="41" r="2.4" fill="#1d1a16"/>' +
-    `<path d="M44,35 L56,34 M64,34 L76,35" stroke="${pelo}" stroke-width="2.2" stroke-linecap="round"/>` +
+    pestanas +
+    `<path d="M44,35 L56,34 M64,34 L76,35" stroke="${pelo}" stroke-width="${mujer ? 1.8 : 2.2}" stroke-linecap="round"/>` +
     `<path d="M60,41 L57.5,49 H62" fill="none" stroke="${sombra}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` +
     bigote +
-    '<path d="M51,55 Q60,61 69,54" fill="none" stroke="#7a3b2b" stroke-width="2.2" stroke-linecap="round"/>' +
+    boca +
     '</svg>'
   );
 }

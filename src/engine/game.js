@@ -198,7 +198,7 @@ function doEnvidoAnswer(s, pid, accepted, events) {
     events.push({ type: 'envidoResult', accepted: true, said, winner, team, points, score: [...s.score] });
   }
   e.status = 'done';
-  if (s.score[team] >= s.target) endGame(s, team, events); // la partida termina acá
+  if (s.score[team] >= s.target) endGame(s, team, events, envidoShow(s)); // la partida termina acá
 }
 
 function doTruco(s, pid, events) {
@@ -270,10 +270,10 @@ function finishHand(s, team, points, reason, events) {
   events.push({ type: 'deal', mano: s.players[s.mano].id, handNumber: s.handNumber });
 }
 
-function endGame(s, team, events) {
+function endGame(s, team, events, show = null) {
   s.winner = team;
   s.hand = null;
-  events.push({ type: 'gameEnd', winnerTeam: team, score: [...s.score] });
+  events.push({ type: 'gameEnd', winnerTeam: team, score: [...s.score], envidoShow: show });
 }
 
 // ---------- vista por jugador ----------

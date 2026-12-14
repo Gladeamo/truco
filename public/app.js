@@ -17,7 +17,7 @@ const CANTO = { envido: 'Envido', real: 'Real envido', falta: 'Falta envido' };
 const TRUCO = ['', 'Truco', 'Retruco', 'Vale cuatro']; // índice = nivel cantado (pending)
 
 const S = {
-  ws: null, code: null, name: '', crear: null, intentos: 0,
+  ws: null, code: null, name: '', genero: 'h', crear: null, intentos: 0,
   conectando: false, enMesa: false, reconectando: false, reintento: false, perdida: false,
   seat: null, target: null, presence: null, view: null,
   previo: null,        // asiento que tenía antes de caerse la conexión
@@ -37,9 +37,18 @@ const generarCodigo = () => Array.from({ length: 5 }, () => LETRAS[Math.floor(Ma
 const miEquipo = () => S.view?.myTeam ?? ((S.seat ?? 0) % 2);
 const equipo = (t) => (t === miEquipo() ? 'Nosotros' : 'Ellos');
 const dos = () => (S.presence?.length ?? 2) === 2;
-const nombre = (pid) =>
-  S.view?.players.find((p) => p.id === pid)?.name || S.presence?.[Number(pid)]?.name || 'Jugador';
+const nombre = (pid) => limpio(S.view?.players.find((p) => p.id === pid)?.name || S.presence?.[Number(pid)]?.name);
 const claveCarta = (c) => `${c.palo}-${c.num}`;
+// El género viaja como un carácter invisible al final del nombre: así no hace falta tocar el servidor.
+const MARCA = { h: '\u2062', m: '\u2063' };
+const infoNombre = (raw) => {
+  const t = String(raw ?? '');
+  const ult = t.slice(-1);
+  const marcado = ult === MARCA.h || ult === MARCA.m;
+  return { nombre: marcado ? t.slice(0, -1) : t, mujer: ult === MARCA.m };
+};
+const limpio = (raw) => infoNombre(raw).nombre || 'Jugador';
+const nombreEnviado = () => S.name + MARCA[S.genero];
 const hayPausa = () => !!S.presence && S.presence.some((s) => !s.occupied);
 
 function toast(msg) {
@@ -185,8 +194,8 @@ function onError(m) {
 function reentrar() {
   S.reconectando = false;
   const libres = S.presence.map((s, i) => (s.occupied ? -1 : i)).filter((i) => i >= 0);
-  if (libres.includes(S.previo)) enviar({ t: 'join', name: S.name, seat: S.previo });
-  else if (libres.length === 1) enviar({ t: 'join', name: S.name });
+  if (libres.includes(S.previo)) enviar({ t: 'join', name: nombreEnviado(), seat: S.previo });
+  else if (libres.length === 1) enviar({ t: 'join', name: nombreEnviado() });
   else if (libres.length === 0) volverInicio('La mesa se llenó mientras estabas desconectado.');
   else { S.seat = null; S.view = null; } // varios libres: va a la pantalla de asientos a elegir
 }
@@ -201,7 +210,7 @@ function dichosEnvido(e) {
       if (pid == null) continue;
       const valor = [d.value, d.valor, d.tanto, d.points, d.n].find((x) => Number.isFinite(x));
       const buenas = d.buenas === true || d.sonBuenas === true || d.pass === true;
-      out.push({ pid: String(pid), texto: buenas || valor === undefined ? 'Son buenas' : String(valor) });
+      out.push({ pid: String(pid), texto: buenas || valor === undefined ? 'Son buenas' : String(valor), valor: buenas ? undefined : valor });
     }
   }
   if (!out.length) {
@@ -228,9 +237,30 @@ function cartasTanto(e) {
   return una ? [una] : sh.cards;
 }
 
+/** "Sumaste 3 puntos y Beto sumó 2 puntos": lo que se sumó en esta mano (envido + truco). */
+function textoPuntos() {
+  const yo = miEquipo();
+  const a = S.retenido[yo];
+  const b = S.retenido[1 - yo];
+  const pt = (n) => `${n} punto${n === 1 ? '' : 's'}`;
+  if (dos()) {
+    const rival = nombre(S.view?.players.find((p) => p.id !== S.view.me)?.id);
+    return `${a ? `Sumaste ${pt(a)}` : 'No sumaste puntos'} y ${b ? `${rival} sumó ${pt(b)}` : `${rival} no sumó`}.`;
+  }
+  return `${a ? `Sumamos ${pt(a)}` : 'No sumamos puntos'} y ${b ? `ellos sumaron ${pt(b)}` : 'ellos no sumaron'}.`;
+}
+
 function mostrarEventos(events) {
   const pasos = [];
   const globo = (pid, texto, tipo, dur = 900) => pasos.push({ t: 'globo', pid, texto, tipo, dur });
+  let envidoUlt = null; // { pid, value } del envido aceptado en este lote
+  // final de mano: mesa congelada, tanto revelado, cartel con los puntos y recién ahí sigue el juego (o la pantalla final)
+  const cerrarMano = (show, cartas) => {
+    pasos.push({ t: 'pausa', dur: 1400 });
+    if (show) pasos.push({ t: 'revelar', dato: { pid: show.pid, value: show.value, cards: cartas }, dur: 4200 });
+    pasos.push({ t: 'cartel', texto: textoPuntos(), dur: 3200 });
+    pasos.push({ t: 'fin', dur: 0 });
+  };
   for (const e of events) {
     if (e.type === 'envido') globo(e.pid, `¡${CANTO[e.call] ?? e.call}!`, 'canto');
     else if (e.type === 'truco') {
@@ -244,21 +274,20 @@ function mostrarEventos(events) {
       if (e.accepted) {
         const dichos = dichosEnvido(e);
         dichos.forEach((d, i) => globo(d.pid, d.texto, i === dichos.length - 1 ? 'resp' : 'tanto', 1800));
+        const g = dichos.find((d) => d.pid === e.winner && d.valor !== undefined);
+        envidoUlt = g ? { pid: e.winner, value: g.valor } : null;
       }
     } else if (e.type === 'handEnd') {
       S.retenido[e.winnerTeam] += e.points;
       S.cierre = { hand: S.view?.handNumber ?? 0, rounds: e.rounds, plays: e.plays }; // congela la mesa al instante
-      const gane = e.winnerTeam === miEquipo();
-      pasos.push({ t: 'pausa', dur: 1400 });
-      if (e.envidoShow) {
-        pasos.push({ t: 'revelar', dato: { pid: e.envidoShow.pid, value: e.envidoShow.value, cards: cartasTanto(e) }, dur: 4200 });
-      }
-      pasos.push({
-        t: 'cartel', dur: 2600,
-        texto: dos() ? (gane ? 'Ganaste la mano' : 'Perdiste la mano') : (gane ? 'Ganamos la mano' : 'Perdimos la mano'),
-      });
-      pasos.push({ t: 'fin', dur: 0 });
-    } else if (e.type === 'gameEnd' && !S.cierre) S.retenido = [0, 0];
+      cerrarMano(e.envidoShow, e.envidoShow ? cartasTanto(e) : []);
+    } else if (e.type === 'gameEnd' && !S.cierre) {
+      // La partida terminó por el envido (sin truco): primero se ven los tantos y recién después la pantalla final.
+      const ph = S.view?.hand;
+      S.cierre = { hand: S.view?.handNumber ?? 0, rounds: ph?.rounds ?? [], plays: ph?.plays ?? [] };
+      const sh = e.envidoShow; // solo viene si el motor lo manda; si no, se muestra el número que dijo
+      cerrarMano(sh ?? envidoUlt, sh ? cartasTanto({ envidoShow: sh, rounds: S.cierre.rounds, plays: S.cierre.plays }) : []);
+    }
   }
   if (pasos.length) encolar(pasos);
 }
@@ -299,9 +328,13 @@ function ejecutar(p) {
 
 // ---------- acciones del usuario ----------
 function iniciar() {
-  const n = $('nombre').value.trim().slice(0, 20);
+  const n = $('nombre').value.trim().slice(0, 19);
   S.name = n;
-  try { localStorage.setItem('truco.nombre', n); } catch { /* sin storage */ }
+  S.genero = document.querySelector('input[name=genero]:checked').value;
+  try {
+    localStorage.setItem('truco.nombre', n);
+    localStorage.setItem('truco.genero', S.genero);
+  } catch { /* sin storage */ }
   S.conectando = true;
   render();
 }
@@ -322,7 +355,7 @@ function unirse() {
   conectar(code);
 }
 
-const sentarse = (i) => enviar({ t: 'join', name: S.name, seat: i });
+const sentarse = (i) => enviar({ t: 'join', name: nombreEnviado(), seat: i });
 
 function levantarme() {
   $('menu').open = false;
@@ -408,11 +441,11 @@ function renderAsientos() {
     silla.style.left = `${50 + 38 * Math.cos(ang)}%`;
     silla.style.top = `${50 - 38 * Math.sin(ang)}%`;
     const avatar = el('div', 'avatar');
-    if (s.occupied) avatar.innerHTML = muniecoSvg(i); // markup propio: solo depende del índice
+    if (s.occupied) avatar.innerHTML = muniecoSvg(i, infoNombre(s.name).mujer); // markup propio
     else avatar.append(el('span', 'mas', '+'));
     const etiqueta = s.occupied
-      ? `${s.name}${i === S.seat ? ' (vos)' : ''}`
-      : puedeSentarse ? 'Sentarme' : (s.name ? `${s.name} (se fue)` : 'Libre');
+      ? `${limpio(s.name)}${i === S.seat ? ' (vos)' : ''}`
+      : puedeSentarse ? 'Sentarme' : (s.name ? `${limpio(s.name)} (se fue)` : 'Libre');
     silla.append(avatar, el('span', 'silla-nom', etiqueta));
     if (N > 2) silla.append(el('span', 'as-eq', `Equipo ${i % 2 === 0 ? 'A' : 'B'}`));
     if (puedeSentarse) silla.onclick = () => sentarse(i);
@@ -432,11 +465,11 @@ function tarjetaJugador(p, v, h, lado, ocultarCartas) {
   const ausente = S.presence && S.presence[idx] && !S.presence[idx].occupied;
   const d = el('div', `jugador${h.awaiting === p.id && !ocultarCartas ? ' turno' : ''}${ausente ? ' ausente' : ''}`);
   const nom = el('div', 'j-nom');
-  nom.append(el('span', null, p.name || 'Jugador'));
+  nom.append(el('span', null, limpio(p.name)));
   if (v.mano === p.id) nom.append(el('span', 'badge', 'mano'));
   if (p.team === v.myTeam) nom.append(el('span', 'badge suave', 'compañero'));
   const fig = el('div', 'figura');
-  fig.innerHTML = muniecoSvg(idx); // markup propio: solo depende del índice
+  fig.innerHTML = muniecoSvg(idx, infoNombre(p.name).mujer); // markup propio
   const dorsos = el('div', 'dorsos');
   if (!ocultarCartas) for (let i = 0; i < (h.counts[p.id] ?? 0); i++) dorsos.append(backEl());
   fig.append(dorsos);
@@ -570,7 +603,7 @@ function renderMesa() {
 
   // mi mano (con mi globo al lado del nombre)
   const cab = el('div', `yo-cab${h.awaiting === v.me && !cierre ? ' turno' : ''}`);
-  cab.append(el('span', null, v.players[miIdx].name || 'Jugador'));
+  cab.append(el('span', null, limpio(v.players[miIdx].name)));
   if (v.mano === v.me) cab.append(el('span', 'badge', 'mano'));
   if (S.globo?.pid === v.me) cab.append(globoEl('der'));
   const jugables = new Set(h.legal.filter((a) => a.type === 'play').map((a) => claveCarta(a.card)));
@@ -618,7 +651,7 @@ function renderFin() {
   ul.replaceChildren();
   seats.forEach((s, i) => {
     const li = el('li', `asiento${s.occupied ? ' ocupado' : ''}`);
-    li.append(el('span', 'as-nom', s.name || v.players[i]?.name || 'Jugador'));
+    li.append(el('span', 'as-nom', limpio(s.name || v.players[i]?.name)));
     li.append(el('span', i === S.seat ? 'vos' : 'as-eq',
       !s.occupied ? 'Se fue' : s.rematch ? 'Quiere revancha' : 'Pensando…'));
     ul.append(li);
@@ -650,6 +683,8 @@ function renderAviso() {
 function init() {
   try { S.name = localStorage.getItem('truco.nombre') ?? ''; } catch { /* sin storage */ }
   $('nombre').value = S.name;
+  try { S.genero = localStorage.getItem('truco.genero') === 'm' ? 'm' : 'h'; } catch { /* sin storage */ }
+  document.querySelector(`input[name=genero][value=${S.genero}]`).checked = true;
 
   // abanico decorativo de la pantalla de inicio
   for (const c of [{ palo: 'espada', num: 1 }, { palo: 'basto', num: 1 }, { palo: 'espada', num: 7 }, { palo: 'oro', num: 7 }]) {
