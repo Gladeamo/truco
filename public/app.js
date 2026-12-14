@@ -13,6 +13,9 @@ const el = (tag, cls, text) => {
 };
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sin I ni O (ni 0 ni 1)
 const PING_MS = 15000;
+const REINTENTOS_MS = [1000, 2000, 4000, 8000, 15000]; // esperas entre intentos
+let reintentoTimer = null; // temporizador del próximo intento
+let intentos = 0;          // cuántos reintentos seguidos llevamos
 const MAX_INTENTOS = 5;
 const CANTO = { envido: 'Envido', real: 'Real envido', falta: 'Falta envido' };
 const TRUCO = ['', 'Truco', 'Retruco', 'Vale cuatro']; // índice = nivel cantado (pending)
@@ -115,6 +118,8 @@ function cerrarWs() {
 }
 
 function limpiar() {
+  clearTimeout(reintentoTimer);
+  intentos = 0;
   cerrarWs();
   clearTimeout(colaTimer);
   clearTimeout(globoTimer);
@@ -133,6 +138,7 @@ function volverInicio(msg) {
 }
 
 function conectar(code, params) {
+  clearTimeout(reintentoTimer);
   cerrarWs();
   S.code = code;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -158,18 +164,40 @@ function alCerrar() {
   pingTimer = null;
   S.ws = null;
   if (!S.enMesa) return volverInicio('No se pudo conectar al servidor.');
-  if (!S.reintento) { // reconectar una sola vez
-    S.reintento = true;
-    S.reconectando = true;
-    S.previo = S.seat;
-    render();
-    conectar(S.code);
-    return;
-  }
-  S.reconectando = false;
-  S.perdida = true;
-  render();
+  S.reintento = true;
+  S.reconectando = true;
+  S.perdida = false;
+  if (S.seat != null) S.previo = S.seat; // para retomar el mismo asiento
+  programarReintento();
 }
+
+function programarReintento() {
+  clearTimeout(reintentoTimer);
+  const espera = REINTENTOS_MS[intentos];
+  if (espera === undefined) { // se acabaron los intentos
+    S.reconectando = false;
+    S.perdida = true;
+    return render();
+  }
+  intentos++;
+  render();
+  reintentoTimer = setTimeout(() => { if (!S.ws) conectar(S.code); }, espera);
+}
+
+// Reintenta ya (al volver a la pestaña o cuando vuelve internet).
+function reintentarYa() {
+  if (!S.enMesa || S.ws) return; // sin mesa, o ya hay conexión
+  clearTimeout(reintentoTimer);
+  intentos = 0;
+  S.perdida = false;
+  S.reconectando = true;
+  render();
+  conectar(S.code);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') reintentarYa();
+});
+window.addEventListener('online', reintentarYa);
 
 function onMsg(m) {
   switch (m.t) {
@@ -181,6 +209,7 @@ function onMsg(m) {
       if (S.reconectando) reentrar();
       break;
     case 'joined':
+      intentos = 0;
       S.seat = m.seat;
       S.target = m.target;
       S.reintento = false;
