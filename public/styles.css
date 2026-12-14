@@ -252,7 +252,28 @@ button.silla .silla-nom { color: var(--oro); font-weight: 700; }
 .toasts { position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; display: grid; justify-items: center; gap: 6px; pointer-events: none; }
 .toast { background: var(--papel); color: var(--tinta); padding: 10px 16px; border-radius: 10px; max-width: 90vw; box-shadow: 0 4px 14px rgba(0, 0, 0, .4); }
 
+/* ---------- reparto (al empezar cada mano) ----------
+   Las cartas llegan alternadas: rival 0/240/480 ms, yo 120/360/600 ms (coincide con el sonido).
+   `backwards`: durante la demora se ven en el punto de partida; al terminar vuelven a su lugar normal. */
+@keyframes reparte {
+  from { transform: translate(0, var(--ry, 0)) rotate(24deg) scale(.5); opacity: 0; }
+}
+#mesa.repartiendo .dorsos .carta,
+#mesa.repartiendo .carta-btn .carta {
+  animation: reparte .42s cubic-bezier(.2, .8, .3, 1) backwards;
+  animation-delay: calc(var(--d, 0ms) - var(--el, 0ms));
+}
+#mesa.repartiendo .dorsos .carta { --ry: 90px; }
+#mesa.repartiendo .dorsos .carta:nth-child(1) { --d: 0ms; }
+#mesa.repartiendo .dorsos .carta:nth-child(2) { --d: 240ms; }
+#mesa.repartiendo .dorsos .carta:nth-child(3) { --d: 480ms; }
+#mesa.repartiendo .carta-btn .carta { --ry: -150px; }
+#mesa.repartiendo .carta-btn:nth-child(1) .carta { --d: 120ms; }
+#mesa.repartiendo .carta-btn:nth-child(2) .carta { --d: 360ms; }
+#mesa.repartiendo .carta-btn:nth-child(3) .carta { --d: 600ms; }
+
 @media (prefers-reduced-motion: reduce) {
+  #mesa.repartiendo .dorsos .carta, #mesa.repartiendo .carta-btn .carta { animation: none; }
   .carta-btn .carta { transition: none; }
   .carta.tira, .globo.nuevo, .rev-cartas .carta, .cartel { animation: none; }
 }

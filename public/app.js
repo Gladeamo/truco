@@ -1,6 +1,7 @@
 // app.js — cliente del truco. Un único objeto de estado `S`; cada mensaje lo actualiza y llama a render().
 // Los nombres siempre se muestran con textContent (nunca innerHTML).
 import { cardSvg, backSvg, muniecoSvg, palitosSvg, nombreCarta } from './cards.js';
+import { sonidos } from './sounds.js';
 
 // ---------- constantes y helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -28,6 +29,8 @@ const S = {
   revelado: null,      // { pid, value, cards }: el tanto ganador que se muestra al final
   cartel: null,        // texto de fin de mano ("Ganaste la mano")
   mazoArmado: 0,       // "Al mazo" pide un segundo toque
+  repartir: false,     // hay que animar (y sonar) el reparto en el próximo render de la mesa
+  repInicio: 0,        // cuándo empezó el último reparto (ms), para no reiniciar la animación en cada render
 };
 let pingTimer = null, colaTimer = null, globoTimer = null, globoId = 0;
 let vistas = new Set(), manoVista = null; // cartas de la mesa ya dibujadas (para animar solo las nuevas)
@@ -69,14 +72,33 @@ function backEl() {
 }
 
 // ---------- ganchos para el módulo 4 ----------
-/** Se llama justo cuando APARECE un globo de texto (canto, quiero, tanto…): acá suena el canto. */
-function alGlobo(globo) { // eslint-disable-line no-unused-vars
-  // módulo 4: sonido sincronizado con el globo
+/** Se llama justo cuando APARECE un globo de texto (canto, quiero, tanto…): acá suena el canto, con voz. */
+function alGlobo(globo) {
+  const t = globo.texto;
+  if (globo.tipo === 'canto') return sonidos.cantar(t, 'canto');
+  if (globo.tipo === 'resp') {
+    const resp = /no quiero|mazo/i.test(t) ? 'noquiero' : /quiero/i.test(t) ? 'quiero' : null; // "Son buenas" y números: solo voz
+    return sonidos.cantar(t, resp);
+  }
+  return sonidos.cantar(t, null); // 'tanto'
 }
 
-/** Recibe cada lote de eventos del servidor (llegan ANTES del state). Acá van sonidos y animaciones. */
-function alEventos(events) { // eslint-disable-line no-unused-vars
-  // módulo 4
+/** Recibe cada lote de eventos del servidor (llegan ANTES del state). */
+function alEventos(events) {
+  // El primer reparto de la partida llega solo en un 'deal'. Los demás vienen junto a 'handEnd' y se
+  // animan recién cuando termina la cola (paso 'fin', ver alPaso).
+  if (!events.some((e) => e.type === 'handEnd') && events.some((e) => e.type === 'deal')) S.repartir = true;
+}
+
+/** Se llama al ejecutar cada paso de la cola (la mesa ya está en ese paso). */
+function alPaso(p) {
+  if (p.t === 'cartel') {
+    sonidos.tocar(p.eq === miEquipo() ? 'ganaMano' : 'pierdeMano');
+  } else if (p.t === 'fin') {
+    const w = S.view?.winner;
+    if (w != null) sonidos.tocar(w === miEquipo() ? 'ganaPartida' : 'pierdePartida'); // se va a ver la pantalla final
+    else S.repartir = true; // sigue la partida: mano nueva
+  }
 }
 
 // ---------- conexión ----------
@@ -100,7 +122,7 @@ function limpiar() {
   Object.assign(S, {
     code: null, crear: null, intentos: 0, conectando: false, enMesa: false, reconectando: false,
     reintento: false, perdida: false, seat: null, target: null, presence: null, view: null,
-    previo: null, mazoArmado: 0, globo: null, cola: [], retenido: [0, 0], cierre: null, revelado: null, cartel: null,
+    previo: null, mazoArmado: 0, repartir: false, globo: null, cola: [], retenido: [0, 0], cierre: null, revelado: null, cartel: null,
   });
 }
 
@@ -255,10 +277,10 @@ function mostrarEventos(events) {
   const globo = (pid, texto, tipo, dur = 900) => pasos.push({ t: 'globo', pid, texto, tipo, dur });
   let envidoUlt = null; // { pid, value } del envido aceptado en este lote
   // final de mano: mesa congelada, tanto revelado, cartel con los puntos y recién ahí sigue el juego (o la pantalla final)
-  const cerrarMano = (show, cartas) => {
+  const cerrarMano = (show, cartas, ganador) => {
     pasos.push({ t: 'pausa', dur: 1400 });
     if (show) pasos.push({ t: 'revelar', dato: { pid: show.pid, value: show.value, cards: cartas }, dur: 4200 });
-    pasos.push({ t: 'cartel', texto: textoPuntos(), dur: 3200 });
+    pasos.push({ t: 'cartel', texto: textoPuntos(), dur: 3200, eq: ganador });
     pasos.push({ t: 'fin', dur: 0 });
   };
   for (const e of events) {
@@ -280,13 +302,13 @@ function mostrarEventos(events) {
     } else if (e.type === 'handEnd') {
       S.retenido[e.winnerTeam] += e.points;
       S.cierre = { hand: S.view?.handNumber ?? 0, rounds: e.rounds, plays: e.plays }; // congela la mesa al instante
-      cerrarMano(e.envidoShow, e.envidoShow ? cartasTanto(e) : []);
+      cerrarMano(e.envidoShow, e.envidoShow ? cartasTanto(e) : [], e.winnerTeam);
     } else if (e.type === 'gameEnd' && !S.cierre) {
       // La partida terminó por el envido (sin truco): primero se ven los tantos y recién después la pantalla final.
       const ph = S.view?.hand;
       S.cierre = { hand: S.view?.handNumber ?? 0, rounds: ph?.rounds ?? [], plays: ph?.plays ?? [] };
       const sh = e.envidoShow; // solo viene si el motor lo manda; si no, se muestra el número que dijo
-      cerrarMano(sh ?? envidoUlt, sh ? cartasTanto({ envidoShow: sh, rounds: S.cierre.rounds, plays: S.cierre.plays }) : []);
+      cerrarMano(sh ?? envidoUlt, sh ? cartasTanto({ envidoShow: sh, rounds: S.cierre.rounds, plays: S.cierre.plays }) : [], e.winnerTeam);
     }
   }
   if (pasos.length) encolar(pasos);
@@ -308,6 +330,7 @@ function siguiente() {
 }
 
 function ejecutar(p) {
+  alPaso(p);
   switch (p.t) {
     case 'globo': {
       const g = { id: ++globoId, pid: p.pid, texto: p.texto, tipo: p.tipo, nuevo: true };
@@ -533,6 +556,12 @@ function renderMesa() {
   const pausa = hayPausa();
   const bloqueado = pausa || S.reconectando || S.perdida || !!cierre;
 
+  // reparto: la clase dura ~1,4 s; --el le dice al CSS cuánto va, así un render a mitad no reinicia la animación
+  if (S.repartir) { S.repartir = false; S.repInicio = Date.now(); sonidos.tocar('reparto'); }
+  const pasado = Date.now() - S.repInicio;
+  $('mesa').classList.toggle('repartiendo', pasado < 1400);
+  $('mesa').style.setProperty('--el', `${pasado}ms`);
+
   // puntaje con palitos, sin los puntos que el motor ya sumó pero se muestran al final de la mano
   const ret = v.winner !== null && !cierre ? [0, 0] : S.retenido;
   const pts = (t) => Math.max(0, v.score[t] - ret[t]);
@@ -565,6 +594,7 @@ function renderMesa() {
   if (enCurso.length) rondas.push({ plays: enCurso, winner: undefined });
   const hn = cierre ? cierre.hand : v.handNumber;
   if (manoVista !== hn) { manoVista = hn; vistas = new Set(); }
+  let sonoCarta = false; // máximo un golpe por render (si entra uno tarde, no suenan todas juntas)
   const carriles = [...rivales, v.players[miIdx]].map((p) => {
     const mio = p.id === v.me;
     const lane = el('div', `carril${mio ? ' mio' : ''}`);
@@ -575,6 +605,7 @@ function renderMesa() {
         const k = `${p.id}-${r}-${claveCarta(jugada.card)}`;
         const nueva = !vistas.has(k);
         vistas.add(k);
+        if (nueva && !sonoCarta) { sonoCarta = true; sonidos.tocar('carta'); }
         const c = cardEl(jugada.card, `${rondas[r].winner === p.team ? 'gana' : ''}${nueva ? ' tira' : ''}`.trim());
         c.style.setProperty('--rot', `${((jugada.card.num * 7 + r * 5 + Number(p.id) * 3) % 9) - 4}deg`);
         c.style.setProperty('--dy', mio ? '150px' : '-130px'); // de dónde viene al tirarla
@@ -699,6 +730,14 @@ function init() {
   $('as-levantar').onclick = levantarme;
   $('as-salir').onclick = salir;
   $('m-copiar').onclick = copiarLink;
+  const pintarSonido = () => { $('m-sonido').textContent = sonidos.silenciado ? 'Activar sonido' : 'Silenciar sonido'; };
+  $('m-sonido').onclick = () => {
+    sonidos.silenciado = !sonidos.silenciado;
+    pintarSonido();
+    $('menu').open = false;
+    sonidos.tocar('carta'); // confirmación (no suena si quedó silenciado)
+  };
+  pintarSonido();
   $('m-levantar').onclick = levantarme;
   $('m-salir').onclick = salir;
   $('fin-salir').onclick = salir;
